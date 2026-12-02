@@ -1,0 +1,53 @@
+# Tự động tải nội dung magiwan.vn (WordPress REST API), dựng website tĩnh và xuất bản lên GitHub Pages.
+# Chạy lại bất cứ lúc nào: tab Actions > "Build & Deploy Magiwan" > Run workflow.
+name: Build & Deploy Magiwan
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache nội dung đã tải
+        uses: actions/cache@v4
+        with:
+          path: |
+            data
+            public/wp-content
+          key: magiwan-content-${{ github.run_id }}
+          restore-keys: magiwan-content-
+      - run: pip install requests beautifulsoup4 lxml
+      - name: Tải nội dung magiwan.vn
+        run: python scripts/fetch.py
+      - name: Dựng website
+        run: python scripts/build.py && du -sh public && find public -name index.html | wc -l
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
